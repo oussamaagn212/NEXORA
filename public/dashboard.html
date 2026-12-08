@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEXORA | Command Center</title>
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+#map {
+  height: 430px;
+  min-height: 430px;
+  width: 100%;
+  border-radius: 14px;
+  z-index: 1;
+}
+.leaflet-container { background: #0b1422; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">NEX<span>ORA</span> 👑<small>COMMAND SYSTEM</small></div>
+    <nav>
+      <div class="nav-label">MAIN MENU</div>
+      <a class="nav-link active" href="/dashboard.html">◈ Dashboard</a>
+      <a class="nav-link" href="/share.html">◎ Share Location</a>
+      <div class="nav-label">SYSTEM</div>
+      <a class="nav-link" href="#" id="logout">↪ Logout</a>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <small>COMMAND CENTER / OVERVIEW</small>
+      <div class="owner-chip">👑 OWNER ACCESS</div>
+    </div>
+
+    <section class="welcome">
+      <div class="eyebrow">NEXORA CONTROL SYSTEM</div>
+      <h1>Welcome Back Owner 👑</h1>
+      <p>OUSSAMA AGNAOU — Your command center is ready.</p>
+    </section>
+
+    <section class="stats">
+      <div class="card">
+        <div class="card-label">SHARING SESSIONS</div>
+        <div class="card-value blue" id="total">0</div>
+        <div class="card-note">Active voluntary sessions</div>
+      </div>
+      <div class="card">
+        <div class="card-label">LOCATIONS RECEIVED</div>
+        <div class="card-value" id="located">0</div>
+        <div class="card-note">Valid coordinates received</div>
+      </div>
+      <div class="card">
+        <div class="card-label">SYSTEM STATUS</div>
+        <div class="card-value green">ONLINE</div>
+        <div class="card-note">NEXORA server</div>
+      </div>
+      <div class="card">
+        <div class="card-label">LIVE MONITOR</div>
+        <div class="card-value blue">ACTIVE</div>
+        <div class="card-note">Refresh every 5 seconds</div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-heading">
+        <h2>Live Location Map</h2>
+        <span class="muted" style="font-size:11px">CONSENTED SHARES ONLY</span>
+      </div>
+      <div class="panel">
+        <div id="map"></div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-heading">
+        <h2>Connected Sessions</h2>
+        <span class="muted" style="font-size:11px">LIVE DATA</span>
+      </div>
+      <div class="panel" id="devices">
+        <p class="muted">Loading sessions...</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map = L.map('map').setView([31.8, -6.0], 5);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+let markers = [];
+let focusedSessionId = null;
+let focusedUpdatedAt = 0;
+async function loadDashboard() {
+  try {
+    const check = await fetch('/api/owner/check');
+    if (!check.ok) {
+      location.href = '/login.html';
+      return;
+    }
+
+    const response = await fetch('/api/locations');
+    if (!response.ok) throw new Error('Could not load locations');
+
+    const sessions = await response.json();
+    document.getElementById('total').textContent = sessions.length;
+
+    const located = sessions.filter(s =>
+      Number.isFinite(s.latitude) &&
+      Number.isFinite(s.longitude)
+    );
+
+    document.getElementById('located').textContent = located.length;
+
+    markers.forEach(marker => map.removeLayer(marker));
+    markers = [];
+
+    located.forEach((s, i) => {
+      const marker = L.marker([s.latitude, s.longitude]).addTo(map);
+      marker.bindPopup(
+        '<b>Shared session ' + (i + 1) + '</b><br>' +
+        'Accuracy: ' + (s.accuracy ? Math.round(s.accuracy) + ' m' : 'Unknown')
+      );
+      markers.push(marker);
+    });
+// Automatically teleport map to the latest shared location
+const newest = located.reduce((latest, s) => {
+  if (!latest || (s.updatedAt || 0) > (latest.updatedAt || 0)) {
+    return s;
+  }
+  return latest;
+}, null);
+
+if (newest) {
+  const timestamp = Number(newest.updatedAt) || 0;
+
+  if (
+    newest.id !== focusedSessionId ||
+    timestamp > focusedUpdatedAt
+  ) {
+    map.setView(
+      [newest.latitude, newest.longitude],
+      16,
+      { animate: true }
+    );
+
+    focusedSessionId = newest.id;
+    focusedUpdatedAt = timestamp;
+  }
+}
+    const devices = document.getElementById('devices');
+
+    if (!sessions.length) {
+      devices.innerHTML = '<p class="muted">No active sharing sessions yet.</p>';
+    } else {
+      devices.innerHTML = sessions.map((s, i) => `
+        <div style="padding:15px 0;border-bottom:1px solid rgba(80,155,255,.14)">
+          <strong>📱 Shared session ${i + 1}</strong>
+          <p class="muted" style="font-size:11px;margin-top:7px">
+            ${s.latitude === null ? 'Waiting for GPS location' :
+            'Latitude: ' + s.latitude.toFixed(5) +
+            ' | Longitude: ' + s.longitude.toFixed(5)}
+          </p>
+          <p class="muted" style="font-size:10px;margin-top:5px">
+            Updated: ${new Date(s.updatedAt).toLocaleString()}
+          </p>
+        </div>
+      `).join('');
+    }
+  } catch (error) {
+    document.getElementById('devices').textContent =
+      'Connection error. Refresh the page.';
+  }
+}
+
+document.getElementById('logout').addEventListener('click', async e => {
+  e.preventDefault();
+  await fetch('/api/logout', {method:'POST'});
+  location.href = '/login.html';
+});
+
+loadDashboard();
+setInterval(loadDashboard, 5000);
+</script>
+</body>
+</html>
+0
+

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEXORA | Share Location</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="login-wrap">
+  <div class="login-box">
+    <div class="brand">NEX<span>ORA</span> 👑
+      <small>LOCATION SHARING</small>
+    </div>
+
+    <div style="text-align:center;margin-bottom:25px">
+      <div class="eyebrow">VOLUNTARY GPS SHARING</div>
+      <h2 style="margin:14px 0">Share Your Location</h2>
+      <p class="muted" style="font-size:12px;line-height:1.8">
+        Your location is shared with the authorized owner only
+        after you choose to start. You can stop at any time.
+      </p>
+    </div>
+
+    <div class="panel" style="margin-bottom:20px;text-align:center">
+      <div style="font-size:30px">📍</div>
+      <strong id="status">Location sharing is OFF</strong>
+      <p class="muted" id="details" style="font-size:11px;margin-top:9px">
+        Your location is not being shared.
+      </p>
+    </div>
+
+    <button class="btn" id="start" style="width:100%">
+      START SHARING LOCATION
+    </button>
+
+    <button class="btn btn-outline" id="stop"
+      style="width:100%;margin-top:12px" disabled>
+      STOP SHARING
+    </button>
+
+    <p id="message" style="font-size:12px;text-align:center;margin-top:18px"></p>
+  </div>
+</div>
+
+<script>
+let watchId = null;
+let active = false;
+
+const statusText = document.getElementById('status');
+const details = document.getElementById('details');
+const message = document.getElementById('message');
+const startButton = document.getElementById('start');
+const stopButton = document.getElementById('stop');
+
+function showMessage(text, color = '#35d9ff') {
+  message.style.color = color;
+  message.textContent = text;
+}
+
+async function send(url, body = {}) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body)
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+function stopGPS() {
+  if (watchId !== null) {
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+  }
+  active = false;
+  statusText.textContent = 'Location sharing is OFF';
+  details.textContent = 'Your location is not being shared.';
+  startButton.disabled = false;
+  stopButton.disabled = true;
+}
+
+startButton.addEventListener('click', async () => {
+  if (!navigator.geolocation) {
+    showMessage('GPS is not supported by this browser.', '#ff657a');
+    return;
+  }
+
+  if (!window.isSecureContext) {
+    showMessage('GPS requires HTTPS or localhost.', '#ff657a');
+    return;
+  }
+
+  startButton.disabled = true;
+  showMessage('Requesting your permission...');
+
+  try {
+    await send('/api/share/start');
+    active = true;
+    statusText.textContent = 'Location sharing is ON';
+    details.textContent = 'Your location is being shared. You can stop at any time.';
+    stopButton.disabled = false;
+    showMessage('Sharing started. Waiting for GPS...');
+
+    watchId = navigator.geolocation.watchPosition(async (position) => {
+      if (!active) return;
+      try {
+        await send('/api/share/update', {
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracy: position.coords.accuracy
+        });
+        showMessage('Your location is being shared successfully.');
+      } catch (error) {
+        showMessage(error.message, '#ff657a');
+      }
+    }, async (error) => {
+      showMessage('Location permission denied or unavailable. Sharing stopped.', '#ff657a');
+      try { await send('/api/share/stop'); } catch {}
+      stopGPS();
+    }, {
+      enableHighAccuracy: true,
+      maximumAge: 5000,
+      timeout: 15000
+    });
+  } catch (error) {
+    stopGPS();
+    showMessage(error.message, '#ff657a');
+  }
+});
+
+stopButton.addEventListener('click', async () => {
+  stopGPS();
+  try {
+    await send('/api/share/stop');
+    showMessage('Sharing stopped. Your active session was closed.');
+  } catch (error) {
+    showMessage('GPS stopped. Server confirmation failed: ' + error.message, '#ff657a');
+  }
+});
+
+window.addEventListener('pagehide', () => {
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEXORA | Owner Login</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="login-wrap">
+  <div class="login-box">
+    <div class="brand">
+      NEX<span>ORA</span> 👑
+      <small>COMMAND SYSTEM</small>
+    </div>
+
+    <div style="text-align:center;margin-bottom:28px">
+      <div style="font-size:12px;color:#35d9ff;letter-spacing:3px">OWNER ACCESS</div>
+      <h2 style="margin:12px 0">Welcome Back</h2>
+      <p class="muted" style="font-size:12px">Sign in to your command center</p>
+    </div>
+
+    <form id="loginForm">
+      <label class="muted">OWNER PASSWORD</label>
+      <input class="input" id="password" type="password"
+        placeholder="Enter your password" required>
+      <button class="btn" type="submit" style="width:100%">
+        ACCESS DASHBOARD →
+      </button>
+      <p id="message" style="margin-top:18px;text-align:center;font-size:12px"></p>
+    </form>
+  </div>
+</div>
+
+<script>
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const message = document.getElementById('message');
+  message.textContent = 'Authenticating...';
+
+  try {
+    const response = await fetch('/api/login', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        password: document.getElementById('password').value
+      })
+    });
+
+    const data = await response.json();
+
+    if (response.ok && data.success) {
+      location.href = '/dashboard.html';
+    } else {
+      message.style.color = '#ff657a';
+      message.textContent = 'ACCESS DENIED — Invalid password';
+    }
+  } catch {
+    message.style.color = '#ff657a';
+    message.textContent = 'SERVER CONNECTION ERROR';
+  }
+});
+</script>
+</body>
+</html>
